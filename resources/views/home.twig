@@ -142,7 +142,7 @@
     {% endif %}
 
     <script type="application/json" id="blessing-extra">
-      {{ {transparent_navbar: transparent_navbar}|json_encode|raw }}
+      {{ {transparent_navbar: transparent_navbar}|json_encode(constant('JSON_HEX_TAG'))|raw }}
     </script>
     {{ include('assets.home', ignore_missing = true) }}
     {{ include('shared.foot') }}

@@ -86,17 +86,17 @@
       if (!btn || !box || !ta) return;
       var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
       var t = {
-        empty: {{ trans('admin.panel.docs.preview-empty')|json_encode|raw }},
-        rendering: {{ trans('admin.panel.docs.preview-rendering')|json_encode|raw }},
-        refresh: {{ trans('admin.panel.docs.preview-refresh')|json_encode|raw }},
-        failed: {{ trans('admin.panel.docs.preview-failed')|json_encode|raw }},
-        networkError: {{ trans('admin.panel.docs.network-error')|json_encode|raw }},
+        empty: {{ trans('admin.panel.docs.preview-empty')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        rendering: {{ trans('admin.panel.docs.preview-rendering')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        refresh: {{ trans('admin.panel.docs.preview-refresh')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        failed: {{ trans('admin.panel.docs.preview-failed')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        networkError: {{ trans('admin.panel.docs.network-error')|json_encode(constant('JSON_HEX_TAG'))|raw }},
       };
       btn.addEventListener('click', function () {
         if (!ta.value.trim()) { window.alert(t.empty); return; }
         btn.disabled = true;
         btn.textContent = t.rendering;
-        fetch({{ url('admin/docs/preview') | json_encode | raw }}, {
+        fetch({{ url('admin/docs/preview') | json_encode(constant('JSON_HEX_TAG')) | raw }}, {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'X-CSRF-TOKEN': token, 'Accept': 'application/json', 'Content-Type': 'application/json' },

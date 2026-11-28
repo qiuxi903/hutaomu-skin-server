@@ -60,16 +60,16 @@
     (function () {
       var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
       var t = {
-        confirmDelete: {{ trans('admin.panel.docs.confirm-delete')|json_encode|raw }},
-        failed: {{ trans('admin.panel.docs.failed')|json_encode|raw }},
-        networkError: {{ trans('admin.panel.docs.network-error')|json_encode|raw }},
+        confirmDelete: {{ trans('admin.panel.docs.confirm-delete')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        failed: {{ trans('admin.panel.docs.failed')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        networkError: {{ trans('admin.panel.docs.network-error')|json_encode(constant('JSON_HEX_TAG'))|raw }},
       };
       document.addEventListener('click', function (e) {
         var btn = e.target && e.target.closest ? e.target.closest('.ht-doc-del') : null;
         if (!btn) return;
         if (!window.confirm(t.confirmDelete)) return;
         btn.disabled = true;
-        fetch({{ url('admin/docs') | json_encode | raw }} + '/' + btn.dataset.id, {
+        fetch({{ url('admin/docs') | json_encode(constant('JSON_HEX_TAG')) | raw }} + '/' + btn.dataset.id, {
           method: 'DELETE',
           credentials: 'same-origin',
           headers: { 'X-CSRF-TOKEN': token, 'Accept': 'application/json' },

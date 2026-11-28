@@ -178,13 +178,13 @@
     (function () {
       var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
       var t = {
-        confirmDeleteTexture: {{ trans('admin.panel.reports.confirm-delete-texture')|json_encode|raw }},
-        confirmBan: {{ trans('admin.panel.reports.confirm-ban')|json_encode|raw }},
-        confirmDeleteComment: {{ trans('admin.panel.reports.confirm-delete-comment')|json_encode|raw }},
-        confirmReject: {{ trans('admin.panel.reports.confirm-reject')|json_encode|raw }},
-        confirmDefault: {{ trans('admin.panel.reports.confirm-default')|json_encode|raw }},
-        failed: {{ trans('admin.panel.reports.failed')|json_encode|raw }},
-        networkError: {{ trans('admin.panel.reports.network-error')|json_encode|raw }},
+        confirmDeleteTexture: {{ trans('admin.panel.reports.confirm-delete-texture')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        confirmBan: {{ trans('admin.panel.reports.confirm-ban')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        confirmDeleteComment: {{ trans('admin.panel.reports.confirm-delete-comment')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        confirmReject: {{ trans('admin.panel.reports.confirm-reject')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        confirmDefault: {{ trans('admin.panel.reports.confirm-default')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        failed: {{ trans('admin.panel.reports.failed')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        networkError: {{ trans('admin.panel.reports.network-error')|json_encode(constant('JSON_HEX_TAG'))|raw }},
       };
       var confirms = {
         'delete-texture': t.confirmDeleteTexture,
@@ -199,7 +199,7 @@
         var key = action === 'delete' ? (btn.dataset.kind || 'delete-texture') : action;
         if (!window.confirm(confirms[key] || t.confirmDefault)) return;
         btn.disabled = true;
-        fetch({{ url('admin/reports') | json_encode | raw }} + '/' + btn.dataset.id, {
+        fetch({{ url('admin/reports') | json_encode(constant('JSON_HEX_TAG')) | raw }} + '/' + btn.dataset.id, {
           method: 'PUT',
           credentials: 'same-origin',
           headers: { 'X-CSRF-TOKEN': token, 'Accept': 'application/json', 'Content-Type': 'application/json' },

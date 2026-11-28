@@ -18,6 +18,7 @@ class Kernel extends HttpKernel
         \Illuminate\Foundation\Http\Middleware\TrimStrings::class,
         \App\Http\Middleware\ConvertEmptyStringsToNull::class,
         \App\Http\Middleware\DetectLanguagePrefer::class,
+        \App\Http\Middleware\SecHeaders::class,
     ];
 
     /**

@@ -90,6 +90,12 @@ class WallpaperCache
     /** 逐源抓取（任一成功即止）并原子写缓存；全挂返回 null */
     public static function fetchAndStore(bool $mobile): ?array
     {
+        /* curl 扩展守卫: 生产环境缺扩展时 curl_init 会抛 Error, 调用方(中继路由)
+           已有 fail-soft, 但这里直接返回 null 让路由走"全源失败"分支更干净 */
+        if (!function_exists('curl_init')) {
+            return null;
+        }
+
         if (!is_dir(self::dir())) {
             @mkdir(self::dir(), 0755, true);
         }
@@ -163,18 +169,29 @@ class WallpaperCache
      */
     public static function spawnRefresh(bool $mobile): void
     {
-        if (self::lockFresh($mobile)) {
-            return; /* 已有 worker 在跑, 不堆积 */
-        }
+        /* fail-soft(2026-11-29): 生产宝塔的 disable_functions 常禁 shell_exec/exec/popen,
+           调用即抛 Error——后台刷新派发失败只意味着"没有后台预刷新", 不应打断中继
+           请求(主路径 fetchAndStore 仍可用)。派发失败记日志后静默返回 */
+        try {
+            if (self::lockFresh($mobile)) {
+                return; /* 已有 worker 在跑, 不堆积 */
+            }
 
-        $script = base_path('wallpaper-worker.php');
-        $arg = $mobile ? ' --mobile' : '';
+            $script = base_path('wallpaper-worker.php');
+            if (!is_file($script)) {
+                return;
+            }
 
-        if (PHP_OS_FAMILY === 'Windows') {
-            /* start /B 的第一个引号串是窗口标题占位; pclose 立即返回不等待 */
-            pclose(popen('start /B "" '.escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).$arg, 'r'));
-        } else {
-            shell_exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).$arg.' > /dev/null 2>&1 &');
+            $arg = $mobile ? ' --mobile' : '';
+
+            if (PHP_OS_FAMILY === 'Windows') {
+                /* start /B 的第一个引号串是窗口标题占位; pclose 立即返回不等待 */
+                pclose(popen('start /B "" '.escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).$arg, 'r'));
+            } else {
+                shell_exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg($script).$arg.' > /dev/null 2>&1 &');
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('wallpaper refresh spawn: '.$e->getMessage());
         }
     }
 }

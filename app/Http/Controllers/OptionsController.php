@@ -57,7 +57,7 @@ class OptionsController extends Controller
 
         return view('admin.theme')->with([
             'forms' => compact('wallpaper', 'effects', 'footer'),
-            'sidebarTree' => json_encode($sidebarTree, JSON_UNESCAPED_UNICODE),
+            'sidebarTree' => json_encode($sidebarTree, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG),
             'sidebarGroups' => [trans('general.explore'), trans('general.user-center')],
         ]);
     }

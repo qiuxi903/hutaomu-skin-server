@@ -6,6 +6,6 @@
 {% block before_foot %}
   {% set extra = {'currentUser': auth_user()} %}
   <script id="blessing-extra" type="application/json">
-    {{ extra|json_encode|raw }}
+    {{ extra|json_encode(constant('JSON_HEX_TAG'))|raw }}
   </script>
 {% endblock %}

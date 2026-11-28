@@ -97,14 +97,14 @@
     (function () {
       var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
       var t = {
-        confirmDelete: {{ trans('admin.panel.comments.confirm-delete')|json_encode|raw }},
-        failed: {{ trans('admin.panel.comments.failed')|json_encode|raw }},
-        networkError: {{ trans('admin.panel.comments.network-error')|json_encode|raw }},
+        confirmDelete: {{ trans('admin.panel.comments.confirm-delete')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        failed: {{ trans('admin.panel.comments.failed')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        networkError: {{ trans('admin.panel.comments.network-error')|json_encode(constant('JSON_HEX_TAG'))|raw }},
       };
       function act(id, action) {
         var opt = action === 'approve'
-          ? { method: 'POST', url: {{ url('admin/comments') | json_encode | raw }} + '/' + id + '/approve' }
-          : { method: 'DELETE', url: {{ url('comments') | json_encode | raw }} + '/' + id };
+          ? { method: 'POST', url: {{ url('admin/comments') | json_encode(constant('JSON_HEX_TAG')) | raw }} + '/' + id + '/approve' }
+          : { method: 'DELETE', url: {{ url('comments') | json_encode(constant('JSON_HEX_TAG')) | raw }} + '/' + id };
         fetch(opt.url, {
           method: opt.method,
           credentials: 'same-origin',

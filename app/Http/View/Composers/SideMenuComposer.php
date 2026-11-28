@@ -130,7 +130,7 @@ class SideMenuComposer
                             $registry[$id] = [
                                 'id' => $id,
                                 'title' => Arr::get($c, 'title', '未命名'),
-                                'link' => Arr::get($c, 'link', '#'),
+                                'link' => self::safeLink(Arr::get($c, 'link', '#')),
                                 'icon' => Arr::get($c, 'icon', 'fa-link'),
                                 'group' => Arr::get($c, 'group', ''),
                                 'custom' => true,
@@ -146,6 +146,20 @@ class SideMenuComposer
         }
 
         return $registry;
+    }
+
+    /* 自定义链接 scheme 白名单(安全): 侧栏链接渲染给所有用户, javascript:/
+       data:/vbscript: 等危险 scheme 一律落回 '#'。twig 转义能防属性逃逸但防不了
+       危险 scheme 本身, 校验必须在入口做。允许: 站内路径(/)、锚点(#)、http(s)、
+       mailto */
+    private static function safeLink($link): string
+    {
+        $link = trim((string) $link);
+        if ($link === '') {
+            return '#';
+        }
+
+        return preg_match('/^(https?:\/\/|\/|#|mailto:)/i', $link) ? $link : '#';
     }
 
     /* 递归应用自定义: 顺序/分组/显隐/改名/子项/自定义链接。
@@ -200,7 +214,7 @@ class SideMenuComposer
                 $node = [
                     'id' => $id,
                     'title' => Arr::get($c, 'title', '未命名'),
-                    'link' => Arr::get($c, 'link', '#'),
+                    'link' => self::safeLink(Arr::get($c, 'link', '#')),
                     'icon' => Arr::get($c, 'icon', 'fa-link'),
                     'group' => Arr::get($c, 'group', ''),
                     'custom' => true,

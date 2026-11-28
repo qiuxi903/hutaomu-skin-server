@@ -51,24 +51,24 @@
   <script>
     (function () {
       var data = JSON.parse(document.getElementById('sidebar-tree-data').textContent);
-      var groups = {{ sidebarGroups|json_encode|raw }};
+      var groups = {{ sidebarGroups|json_encode(constant('JSON_HEX_TAG'))|raw }};
       var list = document.getElementById('sidebar-tree');
       var uid = 0;
       var I18N = {
-        drag: {{ trans('admin.panel.theme.drag')|json_encode|raw }},
-        toggle: {{ trans('admin.panel.theme.toggle')|json_encode|raw }},
-        rename: {{ trans('admin.panel.theme.rename')|json_encode|raw }},
-        addChild: {{ trans('admin.panel.theme.add-child')|json_encode|raw }},
-        addChildTitle: {{ trans('admin.panel.theme.add-child-title')|json_encode|raw }},
-        delete: {{ trans('admin.panel.theme.delete')|json_encode|raw }},
-        deleteTitle: {{ trans('admin.panel.theme.delete-title')|json_encode|raw }},
-        hide: {{ trans('admin.panel.theme.hide')|json_encode|raw }},
-        newLink: {{ trans('admin.panel.theme.new-link')|json_encode|raw }},
-        unnamed: {{ trans('admin.panel.theme.unnamed')|json_encode|raw }},
-        saving: {{ trans('admin.panel.theme.saving')|json_encode|raw }},
-        savedReload: {{ trans('admin.panel.theme.saved-reload')|json_encode|raw }},
-        saveFailed: {{ trans('admin.panel.theme.save-failed')|json_encode|raw }},
-        networkError: {{ trans('admin.panel.theme.network-error')|json_encode|raw }},
+        drag: {{ trans('admin.panel.theme.drag')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        toggle: {{ trans('admin.panel.theme.toggle')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        rename: {{ trans('admin.panel.theme.rename')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        addChild: {{ trans('admin.panel.theme.add-child')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        addChildTitle: {{ trans('admin.panel.theme.add-child-title')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        delete: {{ trans('admin.panel.theme.delete')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        deleteTitle: {{ trans('admin.panel.theme.delete-title')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        hide: {{ trans('admin.panel.theme.hide')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        newLink: {{ trans('admin.panel.theme.new-link')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        unnamed: {{ trans('admin.panel.theme.unnamed')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        saving: {{ trans('admin.panel.theme.saving')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        savedReload: {{ trans('admin.panel.theme.saved-reload')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        saveFailed: {{ trans('admin.panel.theme.save-failed')|json_encode(constant('JSON_HEX_TAG'))|raw }},
+        networkError: {{ trans('admin.panel.theme.network-error')|json_encode(constant('JSON_HEX_TAG'))|raw }},
       };
 
       function esc(s) {

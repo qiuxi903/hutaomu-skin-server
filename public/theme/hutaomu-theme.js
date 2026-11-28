@@ -1281,23 +1281,30 @@
 
     /* 高度平滑回落: 元素当前高度(minHeight 撑着的旧高) → 自然高度, .3s。
        推入类动画落地时直接清 minHeight 会让页面高度瞬跳(页脚/下方内容瞬移,
-       用户录屏点名"瞬间刷新")。bgCss 传入时同时把底色瞬时切到该值
-       (transition 列表只含 height, 底色切换不经过过渡=无闪)。
+       用户录屏点名"瞬间刷新")。bgCss 传入时底色必须「冻结过渡瞬时落地」:
+       (a) 调用方在同一任务里已移除壁纸子层, 底色若走过渡, 壁纸就从"被纯底
+       色盖住"渐变为可见——0.28s 的渐显 = 用户录屏的"背景变白闪一下然后恢复";
+       (b) .content-wrapper 样式表自带 background-color 过渡, 连瞬时赋值都会
+       被拖成动画, 必须先 important 冻结。只让高度过渡, 底色永不参与。
+       底色内联在收尾时移除(与样式表值相同), 不留 inline 遮挡样式表(暗色模式)。
        返回动画时长; 高度无变化时为 0 */
     function htPjaxSettleHeight(el, bgCss) {
+      el.style.setProperty('transition', 'none', 'important');
+      if (bgCss) el.style.setProperty('background-color', bgCss, 'important');
       var h1 = el.offsetHeight;
       el.style.minHeight = '';
       el.style.height = 'auto';
       var h0 = el.offsetHeight;
       if (Math.abs(h0 - h1) < 2) {
-        if (bgCss) el.style.setProperty('background-color', bgCss, 'important');
+        el.style.removeProperty('transition');
+        el.style.removeProperty('background-color');
         el.style.height = '';
         return 0;
       }
       el.style.height = h1 + 'px';
       void el.offsetWidth;
-      el.style.transition = 'height .3s ease, background-color .28s ease';
-      if (bgCss) el.style.setProperty('background-color', bgCss, 'important');
+      el.style.removeProperty('transition');
+      el.style.transition = 'height .3s ease';
       el.style.height = h0 + 'px';
       setTimeout(function () {
         el.style.removeProperty('transition');
@@ -1349,6 +1356,14 @@
              启动逻辑添加(约 614 行), PJAX 进/出详情页若不同步, 玻璃化和
              背景控件隐藏会随访问入口不同时有时无 */
           body.classList.toggle('ht-skin-show', /^\/skinlib\/show\/\d+$/.test(u.pathname));
+          /* 兜底清扫(2026-11-28): 移除任何上一轮滞留的 morph ghost 克隆——
+             正常时序下清理定时器(460ms+280ms)总会执行, 但窗口遮挡节流/极速
+             连点等边角仍可能让上一轮 ghost 晚走一步; 每次转场开始统一扫除,
+             保证任何时刻页面至多存在本轮的 ghost */
+          var staleGhosts = document.querySelectorAll('.ht-morph-ghost');
+          for (var sg = 0; sg < staleGhosts.length; sg++) {
+            if (staleGhosts[sg].parentNode) staleGhosts[sg].parentNode.removeChild(staleGhosts[sg]);
+          }
           var newTitle = doc.querySelector('title');
           if (newTitle) document.title = newTitle.textContent;
           var newExtra = doc.querySelector('#blessing-extra');
@@ -1494,9 +1509,6 @@
             /* 水平同样取旧卡几何: .col-md-9 有 15px padding, left:0/right:0
                会让卡片比旧卡宽出两侧 padding, 动画结束横跳 */
             htPjaxSpot(importArticle, artRect, apRect, ap.scrollLeft, ap.scrollTop, artRect.width, oldArticle);
-            /* minHeight 撑到旧卡高度: 新章更矮时卡片下方不留空洞,
-               清理后经 htPjaxSettleHeight 平滑回落到新章高度 */
-            importArticle.style.minHeight = Math.round(artRect.height) + 'px';
             /* 轮播位移=卡片自身宽度: 两卡同曲线互为反向, 始终相邻拼接 */
             var cSweep = Math.round(artRect.width);
             var cEase = 'transform .32s cubic-bezier(.4,0,.2,1)';
@@ -1506,6 +1518,20 @@
             importArticle.style.transform = 'translateX(' + (dir === 'left' ? cSweep : -cSweep) + 'px)';
             oldArticle.style.transition = cEase;
             ap.insertBefore(importArticle, oldArticle.nextSibling);
+            /* 父列高度随滑动同步伸缩(2026-11-28, 两方向统一): overflow:hidden
+               裁外滑旧卡的同时也会裁新卡——短→长时新卡(natural 更高)整段
+               滑动期被钳在旧高裁切线上(正文标题拦腰切半), cleanup 瞬间弹全高。
+               修法: 父列 height 与滑动同曲线同步动画——长高=裁切线下扫揭示
+               新内容、页脚同步下移; 缩短=裁切线上收+页脚同步上移(用户点名
+               "大的变小也要这么丝滑")。新卡两方向都保持自然高, 不再有
+               minHeight 撑出的空玻璃尾巴和落地后的第二段收缩动画 */
+            var hOld = ap.offsetHeight;
+            var hNew = importArticle.offsetHeight +
+              (parseFloat(getComputedStyle(importArticle).marginBottom) || 0);
+            ap.style.height = hOld + 'px';
+            void ap.offsetWidth;
+            ap.style.transition = 'height .32s cubic-bezier(.4,0,.2,1)';
+            ap.style.height = hNew + 'px';
             void importArticle.offsetWidth;
             importArticle.style.transform = 'translateX(0)';
             oldArticle.style.transform = 'translateX(' + (dir === 'left' ? -cSweep : cSweep) + 'px)';
@@ -1515,14 +1541,38 @@
               if (artGen !== htPjaxGen) return;
               ap.style.position = '';
               ap.style.overflow = '';
+              ap.style.transition = '';
+              /* 新卡内联全量还原——position/transform/transition 漏还原任何一个:
+                 卡片永久 absolute 不占文档流(列高塌陷、页脚上跳),
+                 内联 transition 还会覆盖样式表过渡 */
               importArticle.style.top = '';
               importArticle.style.left = '';
               importArticle.style.width = '';
               importArticle.style.right = '';
               importArticle.style.zIndex = '';
-              /* 高度回落(旧卡高→新章高), 平滑无瞬跳——minHeight 交给
-                 htPjaxSettleHeight 处理(它先测当前高再动画回落) */
-              htPjaxSettleHeight(importArticle, null);
+              /* 先清 transition 再清 transform: 反过来会让 transform 复位本身
+                 被尚在的内联 transition 拖着播一段 0.32s(实测踩中) */
+              importArticle.style.transition = '';
+              importArticle.style.transform = '';
+              importArticle.style.position = '';
+              /* 父列已随滑动到位: 与回流后的自然高度对齐(宽度还原可能重排出
+                 ±几 px), 有差平滑收尾, 无差直接清内联; gen 守卫防连点 stomping。
+                 起点用确定量 hNew(inline 指定值)——offsetHeight 在过渡冻结的
+                 遮挡环境会读到冻结 used value, 造成假回落 */
+              var hCur = hNew;
+              ap.style.height = '';
+              var hAuto = ap.offsetHeight;
+              if (Math.abs(hAuto - hCur) >= 2) {
+                ap.style.height = hCur + 'px';
+                void ap.offsetWidth;
+                ap.style.transition = 'height .3s ease';
+                ap.style.height = hAuto + 'px';
+                setTimeout(function () {
+                  if (artGen !== htPjaxGen) return;
+                  ap.style.transition = '';
+                  ap.style.height = '';
+                }, 330);
+              }
               htPjaxBusy = false;
             }, 460);
             if (window.blessing) { blessing.route = u.pathname.replace(/^\//, ''); }
@@ -1548,12 +1598,35 @@
             /* 面板底色与壁纸层: 与整幅推入同款(实心底+视口对齐壁纸), 但不位移 */
             var mBg = getComputedStyle(oldCW).backgroundColor.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
             var mDim = mBg && mBg[4] !== undefined ? parseFloat(mBg[4]) : 0.5;
-            if (mBg && mDim > 0) mImport.style.setProperty('background-color', 'rgba(' + mBg[1] + ',' + mBg[2] + ',' + mBg[3] + ',1)', 'important');
-            var mWp = null;
+            /* 壁纸图源: 与整幅推入同款修复——双缓冲层取可见度最高者并继承
+               size/position, 抓到 opacity:0 的过期旧图 = 落地闪背景 */
+            var mWp = null, mWpPos = 'center center', mWpSize = 'cover';
+            var mWpBestOp = -1;
             var mLayers = document.querySelectorAll('.ht-wp-layer');
             for (var mi = 0; mi < mLayers.length; mi++) {
-              var mBi = getComputedStyle(mLayers[mi]).backgroundImage;
-              if (mBi && mBi !== 'none') { mWp = mBi; break; }
+              var mCs = getComputedStyle(mLayers[mi]);
+              var mBi = mCs.backgroundImage;
+              if (!mBi || mBi === 'none') continue;
+              var mWop = parseFloat(mCs.opacity) || 0;
+              if (mWop > mWpBestOp) {
+                mWpBestOp = mWop; mWp = mBi;
+                mWpPos = mCs.backgroundPosition; mWpSize = mCs.backgroundSize;
+              }
+            }
+            if (mWpBestOp <= 0) mWp = null;
+            /* 叠层底色: 有壁纸=纯 wash(壁纸子层补环境); 无壁纸=落地复合色
+               (body 底色与 wash 按 dimA 混合)——与整幅推入同款闪白修复 */
+            if (mBg && mDim > 0) {
+              var mBgSolid = 'rgba(' + mBg[1] + ',' + mBg[2] + ',' + mBg[3] + ',1)';
+              if (!mWp) {
+                var mBodyBgM = getComputedStyle(body).backgroundColor.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+                var mBA = mBodyBgM && mBodyBgM[4] !== undefined ? parseFloat(mBodyBgM[4]) : 1;
+                if (mBodyBgM && mBA >= 1) {
+                  var mMix = function (i) { return Math.round(parseFloat(mBodyBgM[i]) * (1 - mDim) + parseFloat(mBg[i]) * mDim); };
+                  mBgSolid = 'rgb(' + mMix(1) + ',' + mMix(2) + ',' + mMix(3) + ')';
+                }
+              }
+              mImport.style.setProperty('background-color', mBgSolid, 'important');
             }
             var mParent = oldCW.parentNode;
             mParent.style.position = 'relative';
@@ -1568,8 +1641,8 @@
               var mWpDiv = document.createElement('div');
               mWpDiv.style.cssText = 'position:absolute;left:' + Math.round(-mOldRect.left) + 'px;top:' + Math.round(-mOldRect.top) + 'px;' +
                 'width:' + Math.round(window.innerWidth) + 'px;height:' + Math.round(window.innerHeight) + 'px;' +
-                'z-index:-1;pointer-events:none;background-repeat:no-repeat;background-size:cover;' +
-                'background-position:center center;background-image:' + mWp + ';opacity:' + Math.min(0.9, Math.max(0, 1 - mDim)).toFixed(3) + ';';
+                'z-index:-1;pointer-events:none;background-repeat:no-repeat;background-size:' + mWpSize + ';' +
+                'background-position:' + mWpPos + ';background-image:' + mWp + ';opacity:' + Math.min(0.9, Math.max(0, 1 - mDim)).toFixed(3) + ';';
               mImport.insertBefore(mWpDiv, mImport.firstChild);
             }
             /* 新页对应面板藏起来(ghost 顶替), 新标题走 ht-fade 淡入(解冻它) */
@@ -1612,6 +1685,21 @@
               'z-index:3000;pointer-events:none;' +
               'transition:left .38s cubic-bezier(.4,0,.2,1), top .38s cubic-bezier(.4,0,.2,1), ' +
               'width .38s cubic-bezier(.4,0,.2,1), height .38s cubic-bezier(.4,0,.2,1)';
+            mGhost.classList.add('ht-morph-ghost');
+            /* ghost 内容宽度锁定(2026-11-28): 盒子形变时内容保持原宽——否则反向
+               放大时目录条目被拉成全宽粉条(用户截图点名"文档页又出问题"),
+               读作"面板在内容周围伸缩"而非"内容被拉伸"。落地揭示交叉淡化时
+               内容宽度差异随透明度溶解 */
+            var gPad = (function () {
+              var c = getComputedStyle(mGhost);
+              return (parseFloat(c.paddingLeft) || 0) + (parseFloat(c.paddingRight) || 0) +
+                (parseFloat(c.borderLeftWidth) || 0) + (parseFloat(c.borderRightWidth) || 0);
+            })();
+            var gInner = Math.max(0, Math.round(mFromRect.width) - Math.round(gPad));
+            for (var gi = 0; gi < mGhost.children.length; gi++) {
+              var gch = mGhost.children[gi];
+              if (gch.style) gch.style.width = gInner + 'px';
+            }
             /* 内容不随形变更换: ghost 全程携带旧内容滑动(几何与内容分离=无文字糊),
                落地后在最终尺寸上交叉淡化溶解差异(目录标题/active 渐现渐隐)——
                此前内容淡化与形变同时进行, 反向放大的最剧烈段撞上叠层半透明期,
@@ -1632,6 +1720,7 @@
                 Math.round(ocR.width) + 'px;height:' + Math.round(ocR.height) + 'px;margin:0;overflow:hidden;z-index:2999;' +
                 'pointer-events:none;transition:opacity .24s ease';
               mDocsPage.appendChild(mOcGhost);
+              mOcGhost.classList.add('ht-morph-ghost');
               void mOcGhost.offsetWidth;
               mOcGhost.style.opacity = '0';
               setTimeout(function () { if (mOcGhost.parentNode) mOcGhost.parentNode.removeChild(mOcGhost); }, 300);
@@ -1658,6 +1747,12 @@
                 setTimeout(function () { if (mGhost.parentNode) mGhost.parentNode.removeChild(mGhost); }, 280);
               }
               mImport.classList.remove('ht-pjax-overlay');
+              /* 定位上下文无缝延续(2026-11-28 瞬时帧抓到): 叠层 absolute→static
+                 的瞬间, 还在里面淡出的 ghost/mOcGhost 的 containing block 从叠层
+                 切到初始包含块, 其叠层相对坐标被按视口坐标解释——淡出中的面板
+                 向左瞬移一个 wrapper margin(录屏: 凭空多出半透明面板)。relative
+                 让 ghost 原地交叉淡化在真面板上, 坐标系前后逐像素一致 */
+              mImport.style.position = 'relative';
               if (oldCW.parentNode) oldCW.parentNode.removeChild(oldCW);
               if (mGen !== htPjaxGen) return;
               mParent.style.position = '';
@@ -1699,19 +1794,48 @@
              background 是 !important 声明, 普通 inline 压不过它 */
           var bgM = getComputedStyle(oldCW).backgroundColor.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
           var dimA = bgM && bgM[4] !== undefined ? parseFloat(bgM[4]) : 0.5;
-          /* 旧页底色全透明(dimA=0, 如皮肤详情页)时不刷底色, 否则会变成黑板 */
-          if (bgM && dimA > 0) importNode.style.setProperty('background-color', 'rgba(' + bgM[1] + ',' + bgM[2] + ',' + bgM[3] + ',1)', 'important');
           /* 给推入的页面铺上"和落地后一模一样"的壁纸底: 纯色板上叠一层壁纸纹理,
              透明度取柔光浓度的补数——纯色 C 上叠壁纸×o 视觉上等于壁纸上加 C×dimA
              的柔光(C*dimA + img*(1-dimA) == C*(1-o) + img*o, 取 o=1-dimA)。
-             壁纸图从固定层 .ht-wp-layer 读(可能是 base64 data URL)。
-             没开壁纸功能时就没有这层, 面板为纯色底 */
-          var wpSrc = null;
+             壁纸图源(2026-11-28 闪背景修复): 壁纸管线是双层交叉淡化(#ht-wp-a/b,
+             换壁纸只切 opacity、旧层保留旧图), DOM 顺序 a 恒在前——按「第一个
+             有图」取会抓到 opacity:0 的过期旧图, 叠层壁纸与 body 壁纸不一致,
+             落地即"闪一下背景"。改为取可见度最高的层, 并把它的 size/position
+             原样带给子层(移动端是 center 28%, 硬编码 cover/center 会错位) */
+          var wpSrc = null, wpPos = 'center center', wpSize = 'cover';
+          var wpBestOp = -1;
           var wpLayers = document.querySelectorAll('.ht-wp-layer');
           for (var wi = 0; wi < wpLayers.length; wi++) {
-            var bi = getComputedStyle(wpLayers[wi]).backgroundImage;
-            if (bi && bi !== 'none') { wpSrc = bi; break; }
+            var wcs = getComputedStyle(wpLayers[wi]);
+            var bi = wcs.backgroundImage;
+            if (!bi || bi === 'none') continue;
+            var wop = parseFloat(wcs.opacity) || 0;
+            if (wop > wpBestOp) {
+              wpBestOp = wop; wpSrc = bi;
+              wpPos = wcs.backgroundPosition; wpSize = wcs.backgroundSize;
+            }
           }
+          if (wpBestOp <= 0) wpSrc = null; /* 壁纸整体隐藏中, 落地也没有壁纸 */
+          /* 叠层底色(动画期间把柔光底提到不透明: 半透明底会让旧页面透过新页
+             显形(双影)。颜色从已挂载的旧元素读(detached 克隆 getComputedStyle
+             拿不到样式), 且必须 inline !important——.content-wrapper 的
+             background 是 !important 声明, 普通 inline 压不过它)。
+             2026-11-28 闪白修复: 无壁纸时不能用纯 wash——落定态是 wash×dimA
+             叠在 body 底色上, 与纯 wash 有色差, 落地即闪。改为直接铺
+             「落地复合色」= body 底色与 wash 按 dimA 混合, 前后观感逐像素一致 */
+          if (bgM && dimA > 0) {
+            var bgSolid = 'rgba(' + bgM[1] + ',' + bgM[2] + ',' + bgM[3] + ',1)';
+            if (!wpSrc) {
+              var bodyBgM = getComputedStyle(body).backgroundColor.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
+              var bA = bodyBgM && bodyBgM[4] !== undefined ? parseFloat(bodyBgM[4]) : 1;
+              if (bodyBgM && bA >= 1) {
+                var htMix = function (i) { return Math.round(parseFloat(bodyBgM[i]) * (1 - dimA) + parseFloat(bgM[i]) * dimA); };
+                bgSolid = 'rgb(' + htMix(1) + ',' + htMix(2) + ',' + htMix(3) + ')';
+              }
+            }
+            importNode.style.setProperty('background-color', bgSolid, 'important');
+          }
+          /* 旧页底色全透明(dimA=0, 如皮肤详情页)时不刷底色, 否则会变成黑板 */
           /* overlay 按旧内容实际偏移定位: top:0 相对 .wrapper 顶部, 会在动画期
              跑到页面最顶(与顶栏/标题错位), 播完才落回原位; 水平同理——
              有侧栏时 .content-wrapper 带 margin-left, left:0/right:0 会铺到侧栏底下。
@@ -1739,7 +1863,7 @@
               'left:' + Math.round(-oldRect.left) + 'px;top:' + Math.round(-oldRect.top) + 'px;' +
               'width:' + Math.round(window.innerWidth) + 'px;height:' + Math.round(window.innerHeight) + 'px;' +
               'z-index:-1;pointer-events:none;' +
-              'background-repeat:no-repeat;background-size:cover;background-position:center center;' +
+              'background-repeat:no-repeat;background-size:' + wpSize + ';background-position:' + wpPos + ';' +
               'background-image:' + wpSrc + ';opacity:' + Math.min(0.9, Math.max(0, 1 - dimA)).toFixed(3) + ';' +
               'transition:transform 0.24s ease-out;' +
               'transform:translateX(' + (-sweepSign * sweep) + 'px)';

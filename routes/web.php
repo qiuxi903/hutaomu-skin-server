@@ -30,56 +30,65 @@ Route::get('', 'HomeController@index');
    - fresh=1(手动「换一张」)同步抓新图并更新缓存;
    - 同步抓新但全源挂时兜底回旧缓存(有的话), 没有才 502。 */
 Route::get('theme/wallpaper', function (\Illuminate\Http\Request $request) {
-    $mobile = $request->boolean('mobile');
-    $fresh = $request->boolean('fresh');
+    /* 全链路 fail-soft(2026-11-29): 生产(Linux)上曾 500——环境性异常(curl 扩展缺失/
+       storage 权限)不能变成全站报错页, 任何 Throwable 一律降级 502, 前台页面不受影响 */
+    try {
+        $mobile = $request->boolean('mobile');
+        $fresh = $request->boolean('fresh');
 
-    $cachedResponse = function (string $state) use ($mobile) {
-        $meta = WallpaperCache::meta($mobile);
-        $bin = WallpaperCache::paths($mobile)['bin'];
-        if (!$meta || !is_file($bin)) {
-            abort(502, 'wallpaper cache missing');
+        $cachedResponse = function (string $state) use ($mobile) {
+            $meta = WallpaperCache::meta($mobile);
+            $bin = WallpaperCache::paths($mobile)['bin'];
+            if (!$meta || !is_file($bin)) {
+                abort(502, 'wallpaper cache missing');
+            }
+
+            return response(file_get_contents($bin), 200, [
+                'Content-Type' => $meta['type'] ?? 'image/jpeg',
+                'Cache-Control' => 'no-store',
+                'X-Wallpaper-Source' => $meta['source'] ?? '',
+                'X-Wallpaper-Cache' => $state,
+            ]);
+        };
+
+        /* 缓存语义: 手动换一张(fresh)必抓新图; 自动预取走缓存/过期回旧图+后台刷新 */
+        if (!$fresh) {
+            $age = WallpaperCache::age($mobile);
+            if ($age !== null && $age <= WallpaperCache::TTL) {
+                return $cachedResponse('HIT');
+            }
+            if ($age !== null) {
+                WallpaperCache::spawnRefresh($mobile);
+
+                return $cachedResponse('STALE');
+            }
         }
 
-        return response(file_get_contents($bin), 200, [
-            'Content-Type' => $meta['type'] ?? 'image/jpeg',
-            'Cache-Control' => 'no-store',
-            'X-Wallpaper-Source' => $meta['source'] ?? '',
-            'X-Wallpaper-Cache' => $state,
-        ]);
-    };
+        /* 同步抓新: 手动换一张, 或首次(尚无缓存) */
+        $result = WallpaperCache::fetchAndStore($mobile);
+        if ($result) {
+            $meta = $result['meta'];
 
-    /* 缓存语义: 手动换一张(fresh)必抓新图; 自动预取走缓存/过期回旧图+后台刷新 */
-    if (!$fresh) {
-        $age = WallpaperCache::age($mobile);
-        if ($age !== null && $age <= WallpaperCache::TTL) {
-            return $cachedResponse('HIT');
+            return response(file_get_contents($result['bin']), 200, [
+                'Content-Type' => $meta['type'],
+                'Cache-Control' => 'no-store',
+                'X-Wallpaper-Source' => $meta['source'],
+                'X-Wallpaper-Cache' => 'FRESH',
+            ]);
         }
-        if ($age !== null) {
-            WallpaperCache::spawnRefresh($mobile);
 
-            return $cachedResponse('STALE');
+        /* 全部图源失败: 兜底回旧缓存(若有), 没有才 502 */
+        if (WallpaperCache::age($mobile) !== null) {
+            return $cachedResponse('STALE-FALLBACK');
         }
+
+        abort(502, 'all wallpaper sources failed');
+    } catch (\Throwable $e) {
+        \Illuminate\Support\Facades\Log::warning('wallpaper relay: '.$e->getMessage());
+
+        return response(json_encode(['code' => 1, 'message' => 'wallpaper relay unavailable']), 502)
+            ->header('Content-Type', 'application/json');
     }
-
-    /* 同步抓新: 手动换一张, 或首次(尚无缓存) */
-    $result = WallpaperCache::fetchAndStore($mobile);
-    if ($result) {
-        $meta = $result['meta'];
-
-        return response(file_get_contents($result['bin']), 200, [
-            'Content-Type' => $meta['type'],
-            'Cache-Control' => 'no-store',
-            'X-Wallpaper-Source' => $meta['source'],
-            'X-Wallpaper-Cache' => 'FRESH',
-        ]);
-    }
-
-    /* 全部图源失败: 兜底回旧缓存(若有), 没有才 502 */
-    if (WallpaperCache::age($mobile) !== null) {
-        return $cachedResponse('STALE-FALLBACK');
-    }
-
-    abort(502, 'all wallpaper sources failed');
 })->name('theme.wallpaper');
 
 /* 「换一张」异步化：派发后台刷新进程（独立 PHP 进程，慢源下载零占主 worker）
@@ -100,7 +109,7 @@ Route::get('theme/wallpaper/refresh/status', function (\Illuminate\Http\Request 
     $now = WallpaperCache::mtime($mobile);
 
     return json(['code' => 0, 'ready' => $now > 0 && $now > $from, 'now' => $now]);
-});
+})->middleware('throttle:60,1');
 
 Route::prefix('auth')->name('auth.')->group(function () {
     Route::middleware('guest')->group(function () {
