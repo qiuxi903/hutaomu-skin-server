@@ -1237,6 +1237,18 @@
       blessing.route = page.route; /* 挂载组件可能读 route, 必须先改 */
       return Promise.all(page.chunks.map(function (id) { return req.e(id); })).then(function () {
         if (!page.el) { req(page.module); return; } /* 纯副作用模块(如 profile 上传器) */
+        /* 新旧两页并存的过渡窗口(2026-12-08): 角色页/衣柜页的皮肤预览组件是
+           portal hook——挂载后 document.querySelector("#previewer"/"#side")
+           全局找目标, 会命中【旧页面】残留的同名节点, 预览投进即将被移除的
+           旧节点 → 新页预览空壳, 刷新(旧页没了)才正常。挂载前把新内容区之外
+           的同名 id 全部摘掉, 让全局查询只命中新页节点 */
+        var cws = document.querySelectorAll('.content-wrapper');
+        var newCW = cws[cws.length - 1];
+        ['previewer', 'side'].forEach(function (id) {
+          document.querySelectorAll('#' + id).forEach(function (n) {
+            if (newCW && !newCW.contains(n)) n.removeAttribute('id');
+          });
+        });
         var el = document.querySelector(page.el);
         if (!el) throw new Error('mount el missing: ' + page.el);
         var mod = req(page.module);
