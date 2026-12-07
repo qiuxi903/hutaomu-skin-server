@@ -1185,6 +1185,26 @@
         if (isReactNode) return;
         document.body.appendChild(el);
       });
+      /* 衣柜「选择角色」弹窗不压暗全页(2026-12-08 用户两次点名"多了层遮罩"):
+         全屏 backdrop 对这个轻量选择器过重。关掉 backdrop, 保留居中与 X 关闭,
+         并补"点弹窗外任意处关闭"维持易用性(无 backdrop 时 Bootstrap 不接管外点) */
+      jq(document).on('show.bs.modal', function (e) {
+        var el = e.target;
+        if (!el || el.id !== 'modal-apply') return;
+        var inst = jq(el).data('bs.modal');
+        if (inst && inst._config) inst._config.backdrop = false;
+      });
+      jq(document).on('shown.bs.modal', function (e) {
+        var el = e.target;
+        if (!el || el.id !== 'modal-apply') return;
+        setTimeout(function () {
+          jq(document).one('mousedown.htApplyOutside', function (ev) {
+            if (!jq(ev.target).closest('#modal-apply').length) {
+              jq(el).modal('hide');
+            }
+          });
+        }, 0);
+      });
     })();
 
     /* ---------- PJAX 主区切换 ---------- */
