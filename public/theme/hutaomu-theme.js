@@ -1169,13 +1169,20 @@
       var jq = window.jQuery || window.$;
       if (!jq || !jq.fn || !jq.fn.on) return;
       /* Bootstrap 弹窗语义上应与遮罩同为 body 直挂(backdrop 就是 body 直挂,
-         Bootstrap 官方也建议 modal 放 body 末尾)。旧的「只搬 backdrop-filter 被困」
-         判定不够: PJAX 重挂载后存在更隐蔽的层叠困死(实测遮罩盖住弹窗, 链上
-         无任何 bf/transform 特征)。现改为「非 body 直挂即搬」兜底所有场景。
-         React portal 弹窗(blessing.notify.showModal)不经 show.bs.modal, 不受影响 */
+         Bootstrap 官方也建议 modal 放 body 末尾)。「非 body 直挂即搬」兜底层叠困死。
+         但 2026-12-08 实测: BS6 的 blessing.notify 弹窗(添加至衣柜/设为头像/应用材质
+         等全部确认框)底层也走 Bootstrap modal、也会触发 show.bs.modal——搬运后
+         React portal 记账的容器对不上, 收尾 removeChild 抛 NotFoundError, 确认
+         按钮全部失联(手机电脑全中)。React 管理的弹窗绝不能搬: 其 portal 容器本来
+         就是 body 下的根层级, 不存在玻璃祖先困死问题 */
       jq(document).on('show.bs.modal', function (e) {
         var el = e.target;
         if (!el || el === document.body || !el.parentElement || el.parentElement === document.body) return;
+        /* React 痕迹检测: portal 弹窗元素带 __reactFiber$/__reactProps$/__reactContainer$ 内部键 */
+        var isReactNode = Object.keys(el).some(function (k) {
+          return k.indexOf('__reactFiber') === 0 || k.indexOf('__reactProps') === 0 || k.indexOf('__reactContainer') === 0;
+        });
+        if (isReactNode) return;
         document.body.appendChild(el);
       });
     })();
