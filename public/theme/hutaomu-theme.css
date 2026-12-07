@@ -1272,6 +1272,16 @@ body,
 
 .modal.show .modal-dialog { transform: translate(0, 0) scale(1); }
 
+/* 弹窗垂直居中(2026-12-08): 配合固定页眉——Bootstrap 默认顶对齐会让弹窗
+   顶在页眉下沿(衣柜「选择角色」弹窗被点名"和页眉顶上、多一层遮罩")。
+   用 Bootstrap4 官方 modal-dialog-centered 的 flex 配方; 不能用 transform——
+   入场动画已占用 .modal-dialog 的 transform */
+.modal-dialog {
+  display: flex;
+  align-items: center;
+  min-height: calc(100% - 3.5rem);
+}
+
 /* SweetAlert2 弹窗 */
 .swal2-popup {
   border-radius: 22px !important;
